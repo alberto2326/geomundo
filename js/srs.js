@@ -58,10 +58,24 @@ export function crearSRS(items, motor) {
   function enAprendizajeTotal(st, tipos) {
     let n = 0; for (const [i, r] of Object.entries(st.items)) if (P.has(i) && tipos.includes(P.get(i).tipo) && (r.reps ?? 0) < C.CONSOLIDADA_REPS) n++; return n;
   }
+  /** ¿Le quedan al tipo sitios nuevos en un nivel abierto? */
+  function quedanNuevos(st, tipo) {
+    for (const it of ordenados[tipo]) if (!(it.id in st.items)) return nivelAbierto(st, tipo, it.nivel);
+    return false;
+  }
+  /** Reparto justo del tope global: cada tipo puede tener «a medio aprender» como mucho su parte según la mezcla
+   *  (repartida solo entre los tipos a los que aún les quedan nuevos). Así un tipo difícil no acapara los huecos. */
+  function cupoJusto(st, tipo, global) {
+    if (!global.mezcla) return Infinity;
+    const con = global.tipos.filter((t) => global.mezcla[t] && quedanNuevos(st, t));
+    if (!con.includes(tipo)) return Infinity;
+    const suma = con.reduce((a, t) => a + global.mezcla[t], 0);
+    return Math.max(2, Math.round(global.max * global.mezcla[tipo] / suma)) - enAprendizaje(st, tipo);
+  }
   /** Huecos para nuevos de un tipo: el menor entre el cupo del tipo y el cupo global (opcional) de ítems «a medio aprender». */
   function nuevasPermitidas(st, tipo, global = null) {
     let cupo = C.POOL_MAX[tipo] - enAprendizaje(st, tipo);
-    if (global) cupo = Math.min(cupo, global.max - enAprendizajeTotal(st, global.tipos));
+    if (global) cupo = Math.min(cupo, global.max - enAprendizajeTotal(st, global.tipos), cupoJusto(st, tipo, global));
     if (cupo <= 0) return [[], 0];
     const cand = [], abiertos = new Map();
     for (const it of ordenados[tipo]) {

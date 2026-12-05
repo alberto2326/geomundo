@@ -243,6 +243,18 @@ test("tope global: con 60 o más a medio aprender no entran nuevos; por debajo, 
   assert.equal(ses.preguntas.length, 10);
 });
 
+test("reparto justo del tope: un tipo que ya pasa de su parte no se lleva los nuevos", () => {
+  const st = estadoNuevo(); const g = { max: 40, tipos: C.TIPOS, mezcla: C.MEZCLA };
+  const pais = catalogo.items.filter((i) => i.tipo === "pais").slice(0, 30); // 30 de 40: muy por encima de su parte (3/10 → 12)
+  for (const it of pais) st.items[it.id] = { ef: 2.5, reps: 1, intervalo: 4, vence: "2026-12-30", ultimo: "2026-11-19", historial: [] };
+  for (let k = 0; k < 10; k++) {
+    const ses = srs.crearSesion(structuredClone(st), "2026-11-20", k + 1, new Set(), C.MEZCLA, g);
+    const nuevos = ses.preguntas.filter((q) => q.modo === "nuevo");
+    assert.ok(nuevos.length > 0);
+    assert.ok(nuevos.every((q) => q.tipo !== "pais"), "entró un país nuevo");
+  }
+});
+
 test("lo contestado hoy no vuelve como práctica ese mismo día", () => {
   const st = estadoNuevo();
   const est = catalogo.items.filter((i) => i.tipo === "estado").slice(0, 3);
