@@ -5,7 +5,7 @@ import { NOMBRE_TIPO, C } from "./srs.js";
 import { horaMadrid, difDias, sumarDias } from "./util.js";
 import { pantallaMedallas, celebrar } from "./medallas_ui.js";
 import { MEDALLAS } from "./logros.js";
-import { opciones, colaEntreno, nuevaRonda, responderRonda } from "./entreno.js";
+import { colaEntreno, nuevaRonda, responderRonda, variante, preguntaVariante } from "./entreno.js";
 import { crearAzar } from "./util.js";
 
 const $ = (s) => document.querySelector(s);
@@ -546,26 +546,26 @@ function preguntaEntreno(it) {
 }
 function entrenoPregunta() {
   if (!ronda) return ir("inicio");
-  const id = ronda.cola[ronda.idx], it = app.P.get(id), ops = opciones(it, app.items, vecinos, app.P, ronda.rng), repite = ronda.primera[id] === false;
+  const id = ronda.cola[ronda.idx], it = app.P.get(id), repite = ronda.primera[id] === false;
+  const v = variante(it, ronda.rng), { correcta, ops, texto } = preguntaVariante(it, v, app.items, vecinos, app.P, ronda.rng);
   const aciertos = Object.values(ronda.primera).filter(Boolean).length, quedan = ronda.cola.length - ronda.idx;
   vista.innerHTML = `
     <div class="marcador"><span class="pts">✓ <b>${aciertos}</b> · quedan ${quedan}</span><button class="btn salir" id="salir">Salir</button></div>
     ${repite ? `<p class="sello-ficha otra-vez">🔁 Otra vez: este lo fallaste antes</p>` : ""}
-    <p class="pregunta">${esc(preguntaEntreno(it))}</p>
-    ${carruselEntreno(it)}
+    ${texto ? `<p class="pregunta pregunta-texto">${esc(texto[0])}<b>${esc(texto[1])}</b>${esc(texto[2])}</p>` : `<p class="pregunta">${esc(preguntaEntreno(it))}</p>${carruselEntreno(it)}`}
     <div class="opciones-test">${ops.map((o) => `<button class="opcion-test" data-o="${esc(o)}">${esc(o)}</button>`).join("")}</div>
     <div id="fb"></div>`;
   zoomImgs(); activarCarrusel();
   $("#salir").onclick = () => salirEntreno();
   vista.querySelectorAll(".opcion-test").forEach((b) => (b.onclick = () => {
-    const ok = b.dataset.o === it.nombre, { fin } = responderRonda(ronda, id, ok);
-    vista.querySelectorAll(".opcion-test").forEach((x) => { x.disabled = true; if (x.dataset.o === it.nombre) x.classList.add("bien"); });
+    const ok = b.dataset.o === correcta, { fin } = responderRonda(ronda, id, ok);
+    vista.querySelectorAll(".opcion-test").forEach((x) => { x.disabled = true; if (x.dataset.o === correcta) x.classList.add("bien"); });
     if (!ok) b.classList.add("mal");
     const pista = it.tipo === "pais" ? pistaPais(it.id) : it.tipo === "bandera" ? pistaPais("pc-" + it.iso) : "";
-    $("#fb").innerHTML = `<div class="resultado ${ok ? "ok" : "mal"}"><h2>${ok ? "✅ ¡Eso es!" : `Era ${esc(it.nombre)}`}</h2>
-        ${it.capitales ? `<p>Capital: <b>${esc(it.capitales.map((c) => c.nombre).join(" / "))}</b></p>` : ""}
+    $("#fb").innerHTML = `<div class="resultado ${ok ? "ok" : "mal"}"><h2>${ok ? "✅ ¡Eso es!" : `Era ${esc(correcta)}`}</h2>
+        ${it.capitales ? `<p>${v === "mapa" ? "" : `${esc(it.nombre)} · `}Capital: <b>${esc(it.capitales.map((c) => c.nombre).join(" / "))}</b></p>` : ""}
         ${pista ? `<p class="suave">📍 ${esc(pista.trim())}</p>` : ""}${!ok ? `<p class="suave">Te lo volvemos a preguntar al final.</p>` : ""}</div>
-      ${ok ? "" : imgsHTML(it, true)}
+      ${ok && v === "mapa" ? "" : imgsHTML(it, true)}
       <button class="btn prim" id="sig">${fin ? "Ver resultado" : "Siguiente"}</button>`;
     if (ok) anotarAcierto(id); // acertado hoy (a la primera o al repetir): la próxima vez, al final de la cola
     zoomImgs(); $("#sig").onclick = () => (fin ? ir("entrenoFin") : entrenoPregunta());

@@ -29,6 +29,26 @@ export function opciones(it, items, vecinos, P, rng) {
   return rng.shuffle([it.nombre, ...elegidas]);
 }
 
+/** Cómo se pregunta un país: en el mapa (la mitad de las veces), su capital, o de qué país es una capital. */
+export function variante(it, rng) {
+  if (it.tipo !== "pais" || !it.capitales?.length) return "mapa";
+  const r = rng.random();
+  return r < 0.5 ? "mapa" : r < 0.75 ? "capital" : "pais";
+}
+const capital = (it) => it.capitales[0].nombre;
+/** Pregunta, respuesta correcta y 4 opciones según la variante. Las trampas son las mismas: vecinos y países de la zona. */
+export function preguntaVariante(it, v, items, vecinos, P, rng) {
+  const nombres = opciones(it, items, vecinos, P, rng);
+  if (v === "mapa") return { correcta: it.nombre, ops: nombres };
+  const porNombre = new Map(items.filter((x) => x.tipo === "pais").map((x) => [x.nombre, x]));
+  if (v === "capital") {
+    const ops = [...new Set(nombres.map((n) => porNombre.get(n)).filter((x) => x?.capitales?.length).map(capital))];
+    for (const x of rng.shuffle([...porNombre.values()])) { if (ops.length >= 4) break; if (x.capitales?.length && !ops.includes(capital(x))) ops.push(capital(x)); }
+    return { correcta: capital(it), ops, texto: ["¿Cuál es la capital de ", it.nombre, "?"] };
+  }
+  return { correcta: it.nombre, ops: nombres, texto: ["¿De qué país es capital ", capital(it), "?"] };
+}
+
 /** Cola del entrenamiento continuo.
  *  modo "medio": todo lo que tienes a medio aprender (sin acertar o acertado una vez), de lo que más fallas a lo que menos;
  *  lo que ya acertaste HOY en el entrenamiento va al final, para que no salgan siempre los mismos.

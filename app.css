@@ -272,3 +272,4 @@ details summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .pista-car::-webkit-scrollbar { display: none; }
 .pista-car figure { flex: 0 0 100%; margin: 0; scroll-snap-align: center; }
 .pista-car img { width: 100%; height: 34vh; object-fit: contain; display: block; border-radius: var(--r2); border: 1px solid var(--borde); background: var(--mar2); cursor: zoom-in; }
+.pregunta-texto b { color: var(--pin-osc); }

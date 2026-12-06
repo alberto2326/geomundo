@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { opciones, colaEntreno, nuevaRonda, responderRonda } from "../js/entreno.js";
+import { variante, preguntaVariante, opciones, colaEntreno, nuevaRonda, responderRonda } from "../js/entreno.js";
 import { crearApp } from "../js/logica.js";
 import { almacenMemoria } from "../js/almacen.js";
 import { crearAzar } from "../js/util.js";
@@ -49,4 +49,17 @@ test("entreno: lo fallado vuelve unas preguntas después (como mucho dos veces)"
   responderRonda(r, "b", true); responderRonda(r, "c", true); responderRonda(r, "d", true); responderRonda(r, "e", true);
   responderRonda(r, "a", false); assert.equal(r.cola.filter((x) => x === "a").length, 3);
   assert.equal(r.primera.a, false); assert.equal(r.primera.b, true);
+});
+
+test("entreno: país ↔ capital, 4 opciones con la buena y trampas de la zona", () => {
+  const it = P.get("pc-fr");
+  for (let k = 0; k < 20; k++) {
+    const c = preguntaVariante(it, "capital", items, vecinos, P, crearAzar("c" + k));
+    assert.equal(c.correcta, "París"); assert.equal(c.ops.length, 4); assert.ok(c.ops.includes("París")); assert.equal(new Set(c.ops).size, 4);
+    const p = preguntaVariante(it, "pais", items, vecinos, P, crearAzar("p" + k));
+    assert.equal(p.correcta, "Francia"); assert.equal(p.ops.length, 4); assert.ok(p.ops.includes("Francia")); assert.equal(p.texto[1], "París");
+  }
+  const vs = new Set(Array.from({ length: 60 }, (_, k) => variante(it, crearAzar("v" + k))));
+  assert.deepEqual([...vs].sort(), ["capital", "mapa", "pais"]);
+  assert.equal(variante(P.get("ba-ml"), crearAzar("b")), "mapa");
 });
