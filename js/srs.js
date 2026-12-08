@@ -161,7 +161,9 @@ export function crearSRS(items, motor) {
         if (!vale(i) || P.get(i).tipo !== T || r.reservado) continue;
         const v = r.vence ?? "9999";
         // Lo ya contestado hoy no vuelve como práctica el mismo día (evita repetir un fallo recién visto y penalizarlo dos veces)
-        if (v <= hoy) venc.push([v, r.ef ?? 2.5, i]); else if (r.ultimo !== hoy) fut.push([0, v, r.ef ?? 2.5, i]);
+        // Práctica: primero lo que más tiempo lleva sin verse en proporción a su intervalo (no lo que se repasó ayer y vence pronto)
+        if (v <= hoy) venc.push([v, r.ef ?? 2.5, i]);
+        else if (r.ultimo !== hoy) fut.push([-(r.ultimo ? difDias(hoy, r.ultimo) : 0) / Math.max(1, r.intervalo ?? 1), v, r.ef ?? 2.5, i]);
       }
       const cmp = (a, b) => { for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] < b[k] ? -1 : 1; return 0; };
       return [venc.sort(cmp).map((x) => x[2]), fut.sort(cmp).map((x) => x[3])];

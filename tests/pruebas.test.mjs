@@ -255,6 +255,15 @@ test("reparto justo del tope: un tipo que ya pasa de su parte no se lleva los nu
   }
 });
 
+test("práctica: antes lo que lleva más tiempo sin verse que lo repasado ayer", () => {
+  const st = estadoNuevo(); const [a, b] = catalogo.items.filter((i) => i.tipo === "bandera" && i.nivel === 1);
+  st.items[a.id] = { ef: 2.5, reps: 1, intervalo: 2, vence: "2026-11-21", ultimo: "2026-11-19", historial: [["2026-11-19", 1]] }; // repasado ayer
+  st.items[b.id] = { ef: 2.5, reps: 2, intervalo: 6, vence: "2026-11-22", ultimo: "2026-11-16", historial: [["2026-11-16", 1]] }; // hace 4 días
+  const fuera = new Set(catalogo.items.filter((i) => i.id !== a.id && i.id !== b.id).map((i) => i.id)); // sin nuevos: solo práctica
+  const ses = srs.crearSesion(st, "2026-11-20", 1, fuera, { bandera: 1 }, null, 1);
+  assert.equal(ses.preguntas[0].modo, "practica"); assert.equal(ses.preguntas[0].id, b.id);
+});
+
 test("lo contestado hoy no vuelve como práctica ese mismo día", () => {
   const st = estadoNuevo();
   const est = catalogo.items.filter((i) => i.tipo === "estado").slice(0, 3);
