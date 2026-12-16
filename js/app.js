@@ -5,7 +5,7 @@ import { NOMBRE_TIPO, C } from "./srs.js";
 import { horaMadrid, difDias, sumarDias } from "./util.js";
 import { pantallaMedallas, celebrar } from "./medallas_ui.js";
 import { MEDALLAS } from "./logros.js";
-import { colaEntreno, nuevaRonda, responderRonda, variante, preguntaVariante } from "./entreno.js";
+import { colaEntreno, nuevaRonda, responderRonda, variante, preguntaVariante, zonaDe } from "./entreno.js";
 import { crearAzar } from "./util.js";
 
 const $ = (s) => document.querySelector(s);
@@ -15,7 +15,7 @@ const fechaCorta = (iso, hoy) => { const d = difDias(iso, hoy); return d === 0 ?
 const fechaLarga = (iso) => new Date(iso + "T12:00:00Z").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const MODO = { nuevo: "nuevo", repaso: "repaso", practica: "práctica extra" };
 const NOMBRE_CAT = { pais: "Países y capitales", bandera: "Banderas", fisico: "Geografía física", espana: "España", estado: "Estados de EE. UU.", ciudad: "Ciudades del mundo" };
-let app, imagenes = null, persistente = null, ultimaRetro = null, partida = null, vecinos = {}, ronda = null;
+let app, imagenes = null, persistente = null, ultimaRetro = null, partida = null, vecinos = {}, mapasZona = {}, ronda = null;
 
 
 // ---------- arranque ----------
@@ -27,6 +27,7 @@ async function iniciar() {
       fetch("img/indice.json").then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch("data/config.json").then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]);
+    mapasZona = await fetch("data/zonas_mapa.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
     vecinos = await fetch("data/vecinos.json").then((r) => (r.ok ? r.json() : null)).then((x) => x?.paises ?? {}).catch(() => ({}));
     imagenes = indice?.items && Object.keys(indice.items).length ? indice.items : null;
     const almacen = await abrirIndexedDB();
@@ -514,7 +515,7 @@ async function anotarAcierto(id) {
   if (!ok.includes(id)) await app.guardarPrefs({ entreno_hoy: { fecha: app.hoy(), ok: [...ok, id] } });
 }
 function empezarEntreno(modo) {
-  const cola = colaEntreno({ estado: app.estado(), P: app.P, activos: app.tipos, excluir: app.excluidos(), proximos: app.proximosNuevos(), acertadosHoy: acertadosHoy(), modo });
+  const cola = colaEntreno({ estado: app.estado(), P: app.P, activos: app.tipos, excluir: app.excluidos(), proximos: app.proximosNuevos(), acertadosHoy: acertadosHoy(), modo, vecinos });
   if (!cola.length && modo === "medio") return empezarEntreno("proximos");
   if (!cola.length) { avisar("Ahora mismo no hay nada que entrenar.", null, null, 4000); return ir("inicio"); }
   ronda = { ...nuevaRonda(cola), modo, rng: crearAzar("entreno-" + Date.now()) };
@@ -549,8 +550,9 @@ function entrenoPregunta() {
   const id = ronda.cola[ronda.idx], it = app.P.get(id), repite = ronda.primera[id] === false;
   const v = variante(it, ronda.rng), { correcta, ops, texto } = preguntaVariante(it, v, app.items, vecinos, app.P, ronda.rng);
   const aciertos = Object.values(ronda.primera).filter(Boolean).length, quedan = ronda.cola.length - ronda.idx;
+  const zona = zonaDe(it, vecinos), mapa = mapasZona[zona];
   vista.innerHTML = `
-    <div class="marcador"><span class="pts">✓ <b>${aciertos}</b> · quedan ${quedan}</span><button class="btn salir" id="salir">Salir</button></div>
+    <div class="marcador"><span class="pts">✓ <b>${aciertos}</b> · quedan ${quedan}</span>${mapa ? `<span class="zona-chip">📍 ${esc(mayus(zona))}</span>` : ""}<button class="btn salir" id="salir">Salir</button></div>
     ${repite ? `<p class="sello-ficha otra-vez">🔁 Otra vez: este lo fallaste antes</p>` : ""}
     ${texto ? `<p class="pregunta pregunta-texto">${esc(texto[0])}<b>${esc(texto[1])}</b>${esc(texto[2])}</p>` : `<p class="pregunta">${esc(preguntaEntreno(it))}</p>${carruselEntreno(it)}`}
     <div class="opciones-test">${ops.map((o) => `<button class="opcion-test" data-o="${esc(o)}">${esc(o)}</button>`).join("")}</div>
@@ -558,7 +560,12 @@ function entrenoPregunta() {
   zoomImgs(); activarCarrusel();
   $("#salir").onclick = () => salirEntreno();
   vista.querySelectorAll(".opcion-test").forEach((b) => (b.onclick = () => {
-    const ok = b.dataset.o === correcta, { fin } = responderRonda(ronda, id, ok);
+    const zonaId = (x) => zonaDe(app.P.get(x), vecinos);
+    const ok = b.dataset.o === correcta, { fin } = responderRonda(ronda, id, ok, 4, zonaId);
+    // Al cerrar una zona con varios países seguidos: mapa de la zona entera para fijarla
+    const sigZona = fin ? null : zonaId(ronda.cola[ronda.idx]);
+    let n = 0; for (let k = ronda.idx - 1; k >= 0 && zonaId(ronda.cola[k]) === zona; k--) n++;
+    const cierre = mapa && sigZona !== zona && n >= 2;
     vista.querySelectorAll(".opcion-test").forEach((x) => { x.disabled = true; if (x.dataset.o === correcta) x.classList.add("bien"); });
     if (!ok) b.classList.add("mal");
     const pista = it.tipo === "pais" ? pistaPais(it.id) : it.tipo === "bandera" ? pistaPais("pc-" + it.iso) : "";
@@ -566,11 +573,23 @@ function entrenoPregunta() {
         ${it.capitales ? `<p>${v === "mapa" ? "" : `${esc(it.nombre)} · `}Capital: <b>${esc(it.capitales.map((c) => c.nombre).join(" / "))}</b></p>` : ""}
         ${pista ? `<p class="suave">📍 ${esc(pista.trim())}</p>` : ""}${!ok ? `<p class="suave">Te lo volvemos a preguntar al final.</p>` : ""}</div>
       ${ok && v === "mapa" ? "" : imgsHTML(it, true)}
-      <button class="btn prim" id="sig">${fin ? "Ver resultado" : "Siguiente"}</button>`;
+      <button class="btn prim" id="sig">${cierre ? "🗺️ Ver la zona entera" : fin ? "Ver resultado" : "Siguiente"}</button>`;
     if (ok) anotarAcierto(id); // acertado hoy (a la primera o al repetir): la próxima vez, al final de la cola
-    zoomImgs(); $("#sig").onclick = () => (fin ? ir("entrenoFin") : entrenoPregunta());
+    const seguir = () => (fin ? ir("entrenoFin") : entrenoPregunta());
+    zoomImgs(); $("#sig").onclick = () => (cierre ? mapaZona(zona, mapa, fin, seguir) : seguir());
     $("#sig").scrollIntoView({ block: "nearest", behavior: "smooth" });
   }));
+}
+const mayus = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+/** Pausa entre zonas del entrenamiento: el mapa con todos sus países y capitales. */
+function mapaZona(zona, clave, fin, seguir) {
+  vista.innerHTML = `
+    <div class="marcador"><span class="pts">🗺️ ${esc(mayus(zona))}</span><button class="btn salir" id="salir">Salir</button></div>
+    <p class="pregunta">Así encajan entre sí</p>
+    <div class="imgs una-test mapa-zona"><figure><img src="img/zonas/zona-${esc(clave)}.webp" alt="Mapa de ${esc(zona)} con sus países y capitales" decoding="async"></figure></div>
+    <p class="suave centro">Fíjate en quién linda con quién y dónde cae cada capital. Toca el mapa para ampliarlo.</p>
+    <button class="btn prim" id="sig">${fin ? "Ver resultado" : "Siguiente zona"}</button>`;
+  zoomImgs(); $("#salir").onclick = () => salirEntreno(); $("#sig").onclick = seguir;
 }
 function salirEntreno() {
   const ids = Object.keys(ronda?.primera ?? {}), bien = ids.filter((i) => ronda.primera[i]).length;

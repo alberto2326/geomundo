@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { variante, preguntaVariante, opciones, colaEntreno, nuevaRonda, responderRonda } from "../js/entreno.js";
+import { agruparPorZona, zonaDe, variante, preguntaVariante, opciones, colaEntreno, nuevaRonda, responderRonda } from "../js/entreno.js";
 import { crearApp } from "../js/logica.js";
 import { almacenMemoria } from "../js/almacen.js";
 import { crearAzar } from "../js/util.js";
@@ -62,4 +62,18 @@ test("entreno: país ↔ capital, 4 opciones con la buena y trampas de la zona",
   const vs = new Set(Array.from({ length: 60 }, (_, k) => variante(it, crearAzar("v" + k))));
   assert.deepEqual([...vs].sort(), ["capital", "mapa", "pais"]);
   assert.equal(variante(P.get("ba-ml"), crearAzar("b")), "mapa");
+});
+
+test("entreno: la cola sale agrupada por zonas, en el orden de su país más urgente", () => {
+  const ids = ["pc-tj", "pc-gn", "pc-kg", "pc-gw", "pc-uz", "ba-kg"];
+  const g = agruparPorZona(ids, P, vecinos);
+  assert.deepEqual(g, ["pc-tj", "pc-kg", "pc-uz", "ba-kg", "pc-gn", "pc-gw"]);
+  assert.equal(zonaDe(P.get("ba-kg"), vecinos), "Asia central");
+});
+
+test("entreno: un fallo se repite dentro de su zona, antes de pasar a la siguiente", () => {
+  const r = nuevaRonda(["pc-tj", "pc-kg", "pc-gn", "pc-gw", "pc-sl", "pc-lr"]);
+  const z = (x) => zonaDe(P.get(x), vecinos);
+  responderRonda(r, "pc-tj", false, 4, z);
+  assert.deepEqual(r.cola.slice(0, 4), ["pc-tj", "pc-kg", "pc-tj", "pc-gn"]);
 });

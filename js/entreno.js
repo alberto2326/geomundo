@@ -5,7 +5,7 @@ const GRUPO = (zona) => (/África/.test(zona) || /norte de África|sur de Áfric
   : /Europa|europa/.test(zona) ? "Europa" : /Asia|Asiático|Oriente/.test(zona) ? "Asia"
   : /América|Caribe|Sudamérica|Centroamérica|Norteamérica/.test(zona) ? "América" : "Oceanía");
 
-const paisDe = (it) => (it.tipo === "pais" ? it.id : it.tipo === "bandera" ? "pc-" + it.iso : null);
+export const paisDe = (it) => (it.tipo === "pais" ? it.id : it.tipo === "bandera" ? "pc-" + it.iso : null);
 
 /** Cuatro opciones (nombres) para un ítem, con la correcta incluida y barajadas. */
 export function opciones(it, items, vecinos, P, rng) {
@@ -49,28 +49,48 @@ export function preguntaVariante(it, v, items, vecinos, P, rng) {
   return { correcta: it.nombre, ops: nombres, texto: ["¿De qué país es capital ", capital(it), "?"] };
 }
 
+/** Zona del ítem para agruparlo: la región del país (países y banderas); el resto, por tipo y subtipo. */
+export function zonaDe(it, vecinos) {
+  const pid = it && paisDe(it);
+  return pid && vecinos?.[pid] ? vecinos[pid].zona : it ? `${it.tipo}:${it.subtipo}` : null;
+}
+/** Agrupa la cola por zonas sin romper la prioridad: las zonas salen en el orden de su ítem más urgente. */
+export function agruparPorZona(ids, P, vecinos) {
+  const grupos = new Map();
+  for (const id of ids) { const z = zonaDe(P.get(id), vecinos); if (!grupos.has(z)) grupos.set(z, []); grupos.get(z).push(id); }
+  return [...grupos.values()].flat();
+}
+
 /** Cola del entrenamiento continuo.
  *  modo "medio": todo lo que tienes a medio aprender (sin acertar o acertado una vez), de lo que más fallas a lo que menos;
  *  lo que ya acertaste HOY en el entrenamiento va al final, para que no salgan siempre los mismos.
  *  modo "proximos": los próximos sitios nuevos, en el orden en que irán saliendo en las sesiones. */
-export function colaEntreno({ estado, P, activos, excluir, proximos = [], acertadosHoy = new Set(), modo = "medio", n = 20 }) {
+export function colaEntreno({ estado, P, activos, excluir, proximos = [], acertadosHoy = new Set(), modo = "medio", n = 20, vecinos = null }) {
   if (modo === "proximos") return proximos.slice(0, n);
   const items = Object.entries(estado?.items ?? {}).filter(([id, r]) => P.has(id) && activos.includes(P.get(id).tipo) && !excluir.has(id) && (r.reps ?? 0) < 2);
   const dificultad = ([id, r]) => { const h = r.historial ?? [], fallos = h.slice(-6).filter((x) => !x[1]).length, acierto = h.length ? h.filter((x) => x[1]).length / h.length : 0;
     return fallos * 2 + ((r.reps ?? 0) === 0 ? 3 : 0) + (1 - acierto) * 2 + (h.length && !h[h.length - 1][1] ? 1 : 0); };
-  return items.map((x) => [acertadosHoy.has(x[0]) ? 1 : 0, -dificultad(x), x[0]])
-    .sort((a, b) => a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : 1)).map((x) => x[2]);
+  const orden = items.map((x) => [acertadosHoy.has(x[0]) ? 1 : 0, -dificultad(x), x[0]])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : 1));
+  if (!vecinos) return orden.map((x) => x[2]);
+  // Por zonas (los vecinos seguidos, para compararlos), primero lo no acertado hoy y luego lo ya acertado
+  return [0, 1].flatMap((k) => agruparPorZona(orden.filter((x) => x[0] === k).map((x) => x[2]), P, vecinos));
 }
 
 /** Estado del entrenamiento: cola de ids y lo respondido. */
 export function nuevaRonda(ids) { return { cola: [...ids], idx: 0, primera: {}, repeticiones: {} }; }
 /** Anota la respuesta. Un fallo vuelve unas preguntas más tarde (como mucho dos veces por sitio). */
-export function responderRonda(ronda, id, ok, hueco = 4) {
+export function responderRonda(ronda, id, ok, hueco = 4, zona = null) {
   if (!(id in ronda.primera)) ronda.primera[id] = ok;
   ronda.idx++;
   if (!ok && (ronda.repeticiones[id] ?? 0) < 2) {
     ronda.repeticiones[id] = (ronda.repeticiones[id] ?? 0) + 1;
-    ronda.cola.splice(Math.min(ronda.cola.length, ronda.idx + hueco), 0, id);
+    let pos = Math.min(ronda.cola.length, ronda.idx + hueco);
+    if (zona) { // el fallo se repite dentro de su zona, antes de pasar a la siguiente
+      const z = zona(id); let fin = ronda.idx; while (fin < ronda.cola.length && zona(ronda.cola[fin]) === z) fin++;
+      pos = Math.min(pos, fin);
+    }
+    ronda.cola.splice(pos, 0, id);
   }
   return { fin: ronda.idx >= ronda.cola.length };
 }
